@@ -4,10 +4,11 @@ import re
 import cv2
 import numpy as np
 from PySide6.QtCore import Qt, QSize, QTimer, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QBrush, QColor, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -17,19 +18,26 @@ from PySide6.QtWidgets import (
 
 from app import config, state
 from app.models import Photo, Series
-from app.teams import ICONS_BASE, MARKETS, SPORTS
+from app.teams import ALIASES, ICONS_BASE, MARKETS, SPORTS
 
 _ACTIVE_STYLE = "background: #4caf50; color: white; font-weight: bold;"
 _INACTIVE_STYLE = ""
 _ROW_H = 80  # px — drives both grid row height and icon size
 
 
-def _icon_for(sport: str, team_name: str) -> QIcon | None:
-    slug = re.sub(r"[^a-z0-9]+", "_", team_name.lower()).strip("_")
+def _own_icon(sport: str, name: str) -> QIcon | None:
+    slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
     for ext in ("png", "jpg", "svg", "webp"):
         p = ICONS_BASE / "images" / sport / f"{slug}.{ext}"
         if p.exists():
             return QIcon(str(p))
+    return None
+
+
+def _icon_for(sport: str, team_name: str) -> QIcon | None:
+    own = _own_icon(sport, team_name)
+    if own:
+        return own
     for ext in ("png", "jpg", "svg", "webp"):
         p = ICONS_BASE / "images" / f"default-team.{ext}"
         if p.exists():
@@ -90,6 +98,12 @@ class TeamSelectionScreen(QWidget):
         sport_row.addStretch()
         layout.addLayout(sport_row)
 
+        self._filter = QLineEdit()
+        self._filter.setPlaceholderText("Filter teams...")
+        self._filter.setClearButtonEnabled(True)
+        self._filter.textChanged.connect(self._apply_filter)
+        layout.addWidget(self._filter)
+
         self._list = QListWidget()
         self._list.setFlow(QListWidget.Flow.LeftToRight)
         self._list.setWrapping(True)
@@ -133,6 +147,34 @@ class TeamSelectionScreen(QWidget):
                 item.setIcon(icon)
             self._list.addItem(item)
 
+        aliases = sorted(ALIASES.get(sport, []), key=lambda a: a[0].lower())
+        if aliases:
+            sep = QListWidgetItem("\u2014 Historical \u2014")
+            sep.setFlags(Qt.ItemFlag.NoItemFlags)
+            sep.setData(Qt.ItemDataRole.UserRole, None)
+            self._list.addItem(sep)
+        dim = QBrush(QColor("#888"))
+        for name, market, _years in aliases:
+            target = market[sport]
+            item = QListWidgetItem(f"{name}  \u2192  {target}")
+            item.setData(Qt.ItemDataRole.UserRole, market)
+            item.setForeground(dim)
+            icon = _own_icon(sport, name) or _icon_for(sport, target)
+            if icon:
+                item.setIcon(icon)
+            self._list.addItem(item)
+        self._apply_filter(self._filter.text())
+
+    def _apply_filter(self, text: str) -> None:
+        needle = text.strip().lower()
+        for i in range(self._list.count()):
+            item = self._list.item(i)
+            if item.data(Qt.ItemDataRole.UserRole) is None:  # separator
+                item.setHidden(bool(needle))
+            else:
+                item.setHidden(bool(needle) and needle not in item.text().lower())
+        QTimer.singleShot(0, self._update_grid)
+
     def load(
         self,
         series: Series,
@@ -153,12 +195,15 @@ class TeamSelectionScreen(QWidget):
         self._label_bounds = label_bounds
         self._label_text = label_text
         self._error_label.hide()
+        self._filter.clear()
         self._list.clearSelection()
 
     def _on_team_selected(self, item: QListWidgetItem) -> None:
         if self._series is None or self._final_bgr is None:
             return
         market = item.data(Qt.ItemDataRole.UserRole)
+        if market is None:
+            return
         team = market["nfl"]
         index = self._series.next_photo_seq()
         series_dir = state.ensure_series_dir(self._series.series_id)
@@ -219,5 +264,8 @@ class TeamSelectionScreen(QWidget):
         self._list.setGridSize(QSize(min(vp_w // 3, needed_w), _ROW_H))
 
     def _on_cancel(self) -> None:
+        if self._filter.text():
+            self._filter.clear()
+            return
         if self._series is not None:
             self.navigate_to_scanning.emit(self._series)

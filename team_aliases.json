@@ -1,0 +1,256 @@
+{
+  "mlb": [
+    {
+      "name": "Boston Braves",
+      "to": "Atlanta Braves",
+      "years": "1912-1952"
+    },
+    {
+      "name": "Milwaukee Braves",
+      "to": "Atlanta Braves",
+      "years": "1953-1965"
+    },
+    {
+      "name": "St. Louis Browns",
+      "to": "Baltimore Orioles",
+      "years": "1902-1953"
+    },
+    {
+      "name": "Philadelphia Athletics",
+      "to": "Athletics",
+      "years": "1901-1954"
+    },
+    {
+      "name": "Kansas City Athletics",
+      "to": "Athletics",
+      "years": "1955-1967"
+    },
+    {
+      "name": "Oakland Athletics",
+      "to": "Athletics",
+      "years": "1968-2024"
+    },
+    {
+      "name": "Brooklyn Dodgers",
+      "to": "Los Angeles Dodgers",
+      "years": "1884-1957"
+    },
+    {
+      "name": "New York Giants",
+      "to": "San Francisco Giants",
+      "years": "1883-1957"
+    },
+    {
+      "name": "Washington Senators (1901-1960)",
+      "to": "Minnesota Twins"
+    },
+    {
+      "name": "Seattle Pilots",
+      "to": "Milwaukee Brewers",
+      "years": "1969"
+    },
+    {
+      "name": "Washington Senators (1961-1971)",
+      "to": "Texas Rangers"
+    },
+    {
+      "name": "Montreal Expos",
+      "to": "Washington Nationals",
+      "years": "1969-2004"
+    }
+  ],
+  "nfl": [
+    {
+      "name": "Decatur Staleys",
+      "to": "Chicago Bears"
+    },
+    {
+      "name": "Chicago Staleys",
+      "to": "Chicago Bears"
+    },
+    {
+      "name": "Portsmouth Spartans",
+      "to": "Detroit Lions"
+    },
+    {
+      "name": "Cleveland Rams",
+      "to": "Los Angeles Rams"
+    },
+    {
+      "name": "St. Louis Rams",
+      "to": "Los Angeles Rams"
+    },
+    {
+      "name": "Chicago Cardinals",
+      "to": "Arizona Cardinals"
+    },
+    {
+      "name": "St. Louis Cardinals",
+      "to": "Arizona Cardinals"
+    },
+    {
+      "name": "Phoenix Cardinals",
+      "to": "Arizona Cardinals"
+    },
+    {
+      "name": "Dallas Texans (1960)",
+      "to": "Kansas City Chiefs"
+    },
+    {
+      "name": "Houston Oilers",
+      "to": "Tennessee Titans"
+    },
+    {
+      "name": "Tennessee Oilers",
+      "to": "Tennessee Titans"
+    },
+    {
+      "name": "San Diego Chargers",
+      "to": "Los Angeles Chargers"
+    },
+    {
+      "name": "Oakland Raiders",
+      "to": "Las Vegas Raiders"
+    },
+    {
+      "name": "Los Angeles Raiders",
+      "to": "Las Vegas Raiders"
+    },
+    {
+      "name": "Baltimore Colts",
+      "to": "Indianapolis Colts"
+    },
+    {
+      "name": "Cleveland Browns (1946-1995)",
+      "to": "Baltimore Ravens"
+    }
+  ],
+  "nba": [
+    {
+      "name": "Rochester Royals",
+      "to": "Sacramento Kings"
+    },
+    {
+      "name": "Cincinnati Royals",
+      "to": "Sacramento Kings"
+    },
+    {
+      "name": "Kansas City-Omaha Kings",
+      "to": "Sacramento Kings"
+    },
+    {
+      "name": "Kansas City Kings",
+      "to": "Sacramento Kings"
+    },
+    {
+      "name": "Fort Wayne Pistons",
+      "to": "Detroit Pistons"
+    },
+    {
+      "name": "Tri-Cities Blackhawks",
+      "to": "Atlanta Hawks"
+    },
+    {
+      "name": "Milwaukee Hawks",
+      "to": "Atlanta Hawks"
+    },
+    {
+      "name": "St. Louis Hawks",
+      "to": "Atlanta Hawks"
+    },
+    {
+      "name": "Syracuse Nationals",
+      "to": "Philadelphia 76ers"
+    },
+    {
+      "name": "Minneapolis Lakers",
+      "to": "Los Angeles Lakers"
+    },
+    {
+      "name": "Buffalo Braves",
+      "to": "Los Angeles Clippers"
+    },
+    {
+      "name": "San Diego Clippers",
+      "to": "Los Angeles Clippers"
+    },
+    {
+      "name": "San Diego Rockets",
+      "to": "Houston Rockets"
+    },
+    {
+      "name": "Vancouver Grizzlies",
+      "to": "Memphis Grizzlies"
+    },
+    {
+      "name": "Charlotte Hornets (1988-2002)",
+      "to": "New Orleans Pelicans"
+    },
+    {
+      "name": "New Orleans Hornets",
+      "to": "New Orleans Pelicans"
+    },
+    {
+      "name": "New Orleans Jazz",
+      "to": "Utah Jazz"
+    },
+    {
+      "name": "Seattle SuperSonics",
+      "to": "Oklahoma City Thunder"
+    }
+  ],
+  "nhl": [
+    {
+      "name": "Quebec Nordiques",
+      "to": "Colorado Avalanche"
+    },
+    {
+      "name": "Winnipeg Jets (1972-1996)",
+      "to": "Arizona Coyotes"
+    },
+    {
+      "name": "Phoenix Coyotes",
+      "to": "Arizona Coyotes"
+    },
+    {
+      "name": "Utah Hockey Club",
+      "to": "Arizona Coyotes"
+    },
+    {
+      "name": "Utah Mammoth",
+      "to": "Arizona Coyotes"
+    },
+    {
+      "name": "Atlanta Flames",
+      "to": "Calgary Flames"
+    },
+    {
+      "name": "Kansas City Scouts",
+      "to": "New Jersey Devils"
+    },
+    {
+      "name": "Colorado Rockies",
+      "to": "New Jersey Devils"
+    },
+    {
+      "name": "California Golden Seals",
+      "to": "Dallas Stars"
+    },
+    {
+      "name": "Cleveland Barons",
+      "to": "Dallas Stars"
+    },
+    {
+      "name": "Minnesota North Stars",
+      "to": "Dallas Stars"
+    },
+    {
+      "name": "Hartford Whalers",
+      "to": "Carolina Hurricanes"
+    },
+    {
+      "name": "Atlanta Thrashers",
+      "to": "Winnipeg Jets"
+    }
+  ]
+}
