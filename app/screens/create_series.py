@@ -103,6 +103,7 @@ class CreateSeriesScreen(QWidget):
         super().__init__(parent)
         self._provider = provider
         self._worker: QThread | None = None
+        self._sheet_worker: QThread | None = None
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -115,9 +116,25 @@ class CreateSeriesScreen(QWidget):
         layout.addWidget(title)
 
         if self._provider is not None:
+            # Spreadsheet lookup is optional and opt-in: the form below works
+            # without it, so a Microsoft auth/network failure never blocks
+            # creating a series.
+            self._load_btn = QPushButton("Load series from spreadsheet")
+            self._load_btn.setMaximumWidth(360)
+            self._load_btn.clicked.connect(self._load_sheets)
+            layout.addWidget(self._load_btn, alignment=Qt.AlignmentFlag.AlignCenter)
+
+            self._sheet_status = QLabel()
+            self._sheet_status.setStyleSheet("color: #c66;")
+            self._sheet_status.setWordWrap(True)
+            self._sheet_status.setMaximumWidth(360)
+            self._sheet_status.hide()
+            layout.addWidget(self._sheet_status, alignment=Qt.AlignmentFlag.AlignCenter)
+
             self._sheet_combo = QComboBox()
             self._sheet_combo.setMaximumWidth(360)
-            self._sheet_combo.setPlaceholderText("Loading sheets…")
+            self._sheet_combo.setPlaceholderText("Not loaded")
+            self._sheet_combo.setEnabled(False)
             self._sheet_combo.currentTextChanged.connect(self._on_sheet_changed)
             layout.addWidget(self._sheet_combo, alignment=Qt.AlignmentFlag.AlignCenter)
 
@@ -194,24 +211,26 @@ class CreateSeriesScreen(QWidget):
         self._error_label.hide()
         self._create_btn.setText("Create Series")
         self._create_btn.setEnabled(True)
-        if self._provider is not None:
-            self._load_sheets()
-        else:
-            self._name_edit.setFocus()
+        self._name_edit.setFocus()
 
     # ── Spreadsheet loading ───────────────────────────────────────────────────
 
     def _load_sheets(self) -> None:
+        self._sheet_status.hide()
+        self._load_btn.setEnabled(False)
+        self._load_btn.setText("Loading…")
         self._sheet_combo.clear()
         self._sheet_combo.setPlaceholderText("Loading sheets…")
         self._sheet_combo.setEnabled(False)
         worker = _LoadSheetsWorker(self._provider, parent=self)
         worker.loaded.connect(self._on_sheets_loaded)
         worker.failed.connect(self._on_load_error)
-        self._worker = worker
+        self._sheet_worker = worker
         worker.start()
 
     def _on_sheets_loaded(self, sheets: list) -> None:
+        self._load_btn.setEnabled(True)
+        self._load_btn.setText("Reload series from spreadsheet")
         self._sheet_combo.setEnabled(True)
         self._sheet_combo.setPlaceholderText("Select sheet…")
         self._sheet_combo.addItems(sheets)
@@ -230,7 +249,7 @@ class CreateSeriesScreen(QWidget):
         worker = _LoadColumnsWorker(self._provider, sheet, parent=self)
         worker.loaded.connect(self._on_columns_loaded)
         worker.failed.connect(self._on_load_error)
-        self._worker = worker
+        self._sheet_worker = worker
         worker.start()
 
     def _on_columns_loaded(self, columns: list) -> None:
@@ -252,7 +271,7 @@ class CreateSeriesScreen(QWidget):
         worker = _LoadSeriesNamesWorker(self._provider, sheet, column, parent=self)
         worker.loaded.connect(self._on_series_names_loaded)
         worker.failed.connect(self._on_load_error)
-        self._worker = worker
+        self._sheet_worker = worker
         worker.start()
 
     def _on_series_names_loaded(self, names: list) -> None:
@@ -260,8 +279,13 @@ class CreateSeriesScreen(QWidget):
         self._series_list.addItems(names)
 
     def _on_load_error(self, msg: str) -> None:
-        self._error_label.setText(f"Spreadsheet error: {msg}")
-        self._error_label.show()
+        # Spreadsheet problems are reported next to the loader, never in the
+        # form's own error label, and never disable the form.
+        self._load_btn.setEnabled(True)
+        self._load_btn.setText("Retry loading from spreadsheet")
+        self._sheet_combo.setPlaceholderText("Not loaded")
+        self._sheet_status.setText(f"Spreadsheet unavailable: {msg}")
+        self._sheet_status.show()
 
     # ── Create ────────────────────────────────────────────────────────────────
 
