@@ -69,9 +69,7 @@ def add_card(
     label_bounds: tuple[int, int, int, int] | None = None,
     label_text: dict | None = None,
 ) -> dict:
-    """Returns {inventory_item_id, slot_id}. Exactly one of break_number / box_code is sent."""
-    if (break_number is None) == (not box_code):
-        raise BackendError(f"{name or filepath.name}: set either a break number or a box code.")
+    """Returns {inventory_item_id, slot_id}. With no break_number the card goes to the planned show's pool."""
     body: dict = {
         "planned_show_id": planned_show_id,
         "name": name,
@@ -81,7 +79,7 @@ def add_card(
     }
     if break_number is not None:
         body["break_number"] = break_number
-    else:
+    elif box_code:
         body["box_code"] = box_code
     for key, b in (("art_bounds", art_bounds), ("label_bounds", label_bounds)):
         if b is not None:

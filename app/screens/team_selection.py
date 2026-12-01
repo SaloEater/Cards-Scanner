@@ -89,21 +89,21 @@ class TeamSelectionScreen(QWidget):
         layout.addWidget(cancel_btn)
 
         dest_row = QHBoxLayout()
-        dest_row.addWidget(QLabel("Break number:"))
+        dest_row.addWidget(QLabel("Break number (empty = the show's pool):"))
         self._break_combo = QComboBox()
         self._break_combo.setEditable(True)
         self._break_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self._break_combo.lineEdit().setValidator(QIntValidator(1, 99, self))
-        self._break_combo.lineEdit().setPlaceholderText("e.g. 3")
+        self._break_combo.lineEdit().setPlaceholderText("pool")
         self._break_combo.editTextChanged.connect(lambda t: self._exclusive(t, self._box_combo))
         dest_row.addWidget(self._break_combo)
-        dest_row.addWidget(QLabel("or Box code:"))
         self._box_combo = QComboBox()
         self._box_combo.setEditable(True)
         self._box_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self._box_combo.lineEdit().setPlaceholderText("e.g. A12")
         self._box_combo.editTextChanged.connect(lambda t: self._exclusive(t, self._break_combo))
-        dest_row.addWidget(self._box_combo)
+        # Box codes are not used when scanning: the combo stays off screen so old batches still load.
+        self._box_combo.hide()
         dest_row.addStretch()
         layout.addLayout(dest_row)
 
@@ -224,10 +224,7 @@ class TeamSelectionScreen(QWidget):
         if self._series is None or self._final_bgr is None:
             return
         break_text = self._break_combo.currentText().strip()
-        box_code = self._box_combo.currentText().strip()
-        if bool(break_text) == bool(box_code):
-            self._show_error("Set either a break number or a box code (not both, not neither).")
-            return
+        box_code = ""
         break_number = int(break_text) if break_text else None
         if break_number is not None and not 1 <= break_number <= 99:
             self._show_error("Break number must be 1 to 99.")
