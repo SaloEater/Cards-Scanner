@@ -1,5 +1,20 @@
 # Card Scanner — Application Planning
 
+> **Update (series-to-build plan, revised 2026-12-01):** the scanner no longer creates/closes holder series or calls
+> `/api/photo/upload`. Screen 2 is the **New Series** screen (`new_series.py`): load series names from the spreadsheet
+> (sheet, series column, click a name; skipped with a note when no provider is configured, the name can be typed),
+> pick a channel (`GET /api/v1/scan/channels`, last choice kept as `SCANNER_CHANNEL_ID`), then **Create** calls
+> `POST /api/v1/scan/planned_show/add` `{channel_id, title}`. The scanner always creates a new planned show and never
+> picks an existing one. The batch keeps the sheet series name for Review's row matching (`EXCEL_SHEET`,
+> `EXCEL_SERIES_COLUMN`). Per card the operator enters a sticky **Break number (1-99) or Box code** (`^[A-Za-z][A-Za-z0-9]{0,9}$`),
+> a card name (required, 1-300 chars) and a spot: one of the 32 teams, "Miscellaneous", or a free-text custom spot
+> (1-100 chars, not sticky). Each card is posted to `POST /api/v1/scan/card/add` (JSON, base64 image, 12 MB limit,
+> `Authorization: Bearer <SCANNER_API_KEY>`; the spot goes in the `team` field). Config: `MOBWEBAPP_URL`,
+> `SCANNER_API_KEY` (`BACKEND_URL` is gone). There is no close step. The sections below describing series
+> creation/close/endpoints are historical. Local state files hold `planned_show_id`, show title/channel,
+> per-photo `break_number`/`box_code`.
+
+
 ## Purpose
 
 A Python desktop GUI application for photographing trading cards before they are packed into mystery boxes. The operator scans each card, the app crops and stages the image, and at the end uploads the batch asynchronously to the backend System (WhatNot-Webhook-Holder). The uploaded photos then appear on the Cards Board Page (OBS display) during the livestream.

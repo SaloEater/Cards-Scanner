@@ -5,6 +5,15 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 
+def parse_price(text: str) -> float:
+    """Price string as typed ("$12", "1,250.50") to a number; ValueError if it is not one."""
+    t = text.strip().replace("$", "").replace(",", "").strip()
+    v = float(t)  # ValueError on "" or junk
+    if v != v or v in (float("inf"), float("-inf")) or v < 0:
+        raise ValueError(text)
+    return v
+
+
 @dataclass
 class Photo:
     index: int
@@ -16,6 +25,8 @@ class Photo:
     art_bounds: tuple[int, int, int, int] | None = None    # x, y, w, h in the stored image's pixels
     label_bounds: tuple[int, int, int, int] | None = None
     label_text: dict | None = None  # {"kind":"psa","rows":[[l,r]x4]} from OCR/operator
+    break_number: int | None = None  # exactly one of break_number / box_code is set
+    box_code: str = ""
     rotation: int = 0  # display-only rotation in degrees clockwise (0/90/180/270); file on disk stays unrotated
 
 
@@ -25,9 +36,18 @@ class Series:
     series_name: str
     status: Literal["scanning", "ready", "uploading", "uploaded"]
     photos: list[Photo] = field(default_factory=list)
-    total_cards: int = 0
-    default_price: str = ""
     photo_seq: int = 0
+    # Planned show (mobwebapp) this batch is scanned into.
+    planned_show_id: int = 0
+    show_title: str = ""
+    show_planned_for: str = ""
+    show_channel: str = ""
+    # Sticky per-card fields: the last value entered is offered for the next card.
+    last_break_number: int | None = None
+    last_box_code: str = ""
+    # Suggestions from the planned show, plus values typed during this batch.
+    break_numbers: list[int] = field(default_factory=list)
+    box_codes: list[str] = field(default_factory=list)
 
     def next_photo_seq(self) -> int:
         """Reserve the next file number for this series.
@@ -61,9 +81,15 @@ class Series:
             series_name=d["series_name"],
             status=d["status"],
             photos=photos,
-            total_cards=d.get("total_cards", 0),
-            default_price=d.get("default_price", ""),
             photo_seq=photo_seq,
+            planned_show_id=d.get("planned_show_id", 0),
+            show_title=d.get("show_title", ""),
+            show_planned_for=d.get("show_planned_for", ""),
+            show_channel=d.get("show_channel", ""),
+            last_break_number=d.get("last_break_number"),
+            last_box_code=d.get("last_box_code", ""),
+            break_numbers=list(d.get("break_numbers", [])),
+            box_codes=list(d.get("box_codes", [])),
         )
 
     def to_dict(self) -> dict:

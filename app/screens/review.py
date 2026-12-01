@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import config
-from app.models import Series
+from app.models import Series, parse_price
 from app.spreadsheet.base import SheetRow, SpreadsheetProvider
 
 _OPT_W, _OPT_H = 220, 220
@@ -191,12 +191,12 @@ class ReviewScreen(QWidget):
         right_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self._name_edit = QLineEdit()
-        self._name_edit.setPlaceholderText("Card name (optional)…")
+        self._name_edit.setPlaceholderText("Card name (required, max 300 characters)…")
         self._name_edit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         right_layout.addWidget(self._name_edit)
 
         self._price_edit = QLineEdit()
-        self._price_edit.setPlaceholderText("Price (optional)…")
+        self._price_edit.setPlaceholderText("Price (required, e.g. 25 or 25.50)…")
         self._price_edit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         right_layout.addWidget(self._price_edit)
 
@@ -371,6 +371,17 @@ class ReviewScreen(QWidget):
         rotation_deg = _ROTATION_DEGREES[self._selected]
         name = self._name_edit.text().strip()
         price = self._price_edit.text().strip()
+        if not 1 <= len(name) <= 300:
+            self._error_label.setText("Enter a card name (1 to 300 characters) before approving.")
+            self._error_label.show()
+            return
+        try:
+            parse_price(price)
+        except ValueError:
+            self._error_label.setText("Enter a valid price (a number) before approving.")
+            self._error_label.show()
+            return
+        self._error_label.hide()
         # Save/upload the ORIGINAL (unrotated) pixels; the chosen rotation travels as metadata.
         self.navigate_to_team_selection.emit(self._series, self._cropped_bgr, name, price, rotation_deg)
 

@@ -4,8 +4,9 @@ import re
 import cv2
 import numpy as np
 from PySide6.QtCore import Qt, QSize, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QIcon, QIntValidator, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -17,8 +18,10 @@ from PySide6.QtWidgets import (
 )
 
 from app import config, state
-from app.models import Photo, Series
-from app.teams import ALIASES, ICONS_BASE, MARKETS, SPORTS
+from app.models import Photo, Series, parse_price
+from app.teams import CANONICAL_NFL_TEAMS, ICONS_BASE, MAX_SPOT_LABEL, MISCELLANEOUS
+
+_BOX_CODE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,9}$")
 
 _ACTIVE_STYLE = "background: #4caf50; color: white; font-weight: bold;"
 _INACTIVE_STYLE = ""
@@ -69,8 +72,6 @@ class TeamSelectionScreen(QWidget):
         self._art_bounds: tuple[int, int, int, int] | None = None
         self._label_bounds: tuple[int, int, int, int] | None = None
         self._label_text: dict | None = None
-        self._active_sport: str = "nfl"
-        self._sport_btns: dict[str, QPushButton] = {}
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -78,7 +79,7 @@ class TeamSelectionScreen(QWidget):
         layout.setContentsMargins(24, 16, 24, 16)
         layout.setSpacing(10)
 
-        title = QLabel("Select team — double-click to confirm  [Esc: discard]")
+        title = QLabel("Select team / spot — double-click to confirm, or type a custom spot  [Esc: discard]")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setStyleSheet("font-size: 15px; color: #ccc;")
         layout.addWidget(title)
@@ -87,16 +88,24 @@ class TeamSelectionScreen(QWidget):
         cancel_btn.clicked.connect(self._on_cancel)
         layout.addWidget(cancel_btn)
 
-        sport_row = QHBoxLayout()
-        sport_row.setSpacing(6)
-        for sport in SPORTS:
-            btn = QPushButton(sport.upper())
-            btn.setCheckable(False)
-            btn.clicked.connect(lambda checked, s=sport: self._on_sport_changed(s))
-            self._sport_btns[sport] = btn
-            sport_row.addWidget(btn)
-        sport_row.addStretch()
-        layout.addLayout(sport_row)
+        dest_row = QHBoxLayout()
+        dest_row.addWidget(QLabel("Break number:"))
+        self._break_combo = QComboBox()
+        self._break_combo.setEditable(True)
+        self._break_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self._break_combo.lineEdit().setValidator(QIntValidator(1, 99, self))
+        self._break_combo.lineEdit().setPlaceholderText("e.g. 3")
+        self._break_combo.editTextChanged.connect(lambda t: self._exclusive(t, self._box_combo))
+        dest_row.addWidget(self._break_combo)
+        dest_row.addWidget(QLabel("or Box code:"))
+        self._box_combo = QComboBox()
+        self._box_combo.setEditable(True)
+        self._box_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self._box_combo.lineEdit().setPlaceholderText("e.g. A12")
+        self._box_combo.editTextChanged.connect(lambda t: self._exclusive(t, self._break_combo))
+        dest_row.addWidget(self._box_combo)
+        dest_row.addStretch()
+        layout.addLayout(dest_row)
 
         self._filter = QLineEdit()
         self._filter.setPlaceholderText("Filter teams...")
@@ -114,6 +123,18 @@ class TeamSelectionScreen(QWidget):
         self._list.itemDoubleClicked.connect(self._on_team_selected)
         layout.addWidget(self._list)
 
+        custom_row = QHBoxLayout()
+        custom_row.addWidget(QLabel("Custom spot:"))
+        self._custom_edit = QLineEdit()
+        self._custom_edit.setMaxLength(MAX_SPOT_LABEL)
+        self._custom_edit.setPlaceholderText("Any other spot name (1 to 100 characters)")
+        self._custom_edit.returnPressed.connect(self._on_custom_spot)
+        custom_row.addWidget(self._custom_edit, stretch=1)
+        custom_btn = QPushButton("Use custom spot")
+        custom_btn.clicked.connect(self._on_custom_spot)
+        custom_row.addWidget(custom_btn)
+        layout.addLayout(custom_row)
+
         self._error_label = QLabel()
         self._error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._error_label.setStyleSheet("color: red; font-size: 13px;")
@@ -122,44 +143,19 @@ class TeamSelectionScreen(QWidget):
 
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self).activated.connect(self._on_cancel)
 
-        self._populate_list("nfl")
+        self._populate_list()
 
-    def _on_sport_changed(self, sport: str) -> None:
-        self._active_sport = sport
-        self._populate_list(sport)
-        QTimer.singleShot(0, self._update_grid)
+    def _exclusive(self, text: str, other: QComboBox) -> None:
+        # Exactly one of break number / box code: typing in one clears the other.
+        if text.strip() and other.currentText():
+            other.setCurrentText("")
 
-    def _populate_list(self, sport: str) -> None:
-        for s, btn in self._sport_btns.items():
-            btn.setStyleSheet(_ACTIVE_STYLE if s == sport else _INACTIVE_STYLE)
-
+    def _populate_list(self) -> None:
         self._list.clear()
-        visible = sorted(
-            (m for m in MARKETS if m.get(sport)),
-            key=lambda m: m[sport].lower(),
-        )
-        for market in visible:
-            display_name = market[sport]
+        for display_name in sorted((*CANONICAL_NFL_TEAMS, MISCELLANEOUS), key=str.lower):
             item = QListWidgetItem(display_name)
-            item.setData(Qt.ItemDataRole.UserRole, market)
-            icon = _icon_for(sport, display_name)
-            if icon:
-                item.setIcon(icon)
-            self._list.addItem(item)
-
-        aliases = sorted(ALIASES.get(sport, []), key=lambda a: a[0].lower())
-        if aliases:
-            sep = QListWidgetItem("\u2014 Historical \u2014")
-            sep.setFlags(Qt.ItemFlag.NoItemFlags)
-            sep.setData(Qt.ItemDataRole.UserRole, None)
-            self._list.addItem(sep)
-        dim = QBrush(QColor("#888"))
-        for name, market, _years in aliases:
-            target = market[sport]
-            item = QListWidgetItem(f"{name}  \u2192  {target}")
-            item.setData(Qt.ItemDataRole.UserRole, market)
-            item.setForeground(dim)
-            icon = _own_icon(sport, name) or _icon_for(sport, target)
+            item.setData(Qt.ItemDataRole.UserRole, display_name)
+            icon = _icon_for("nfl", display_name)
             if icon:
                 item.setIcon(icon)
             self._list.addItem(item)
@@ -169,10 +165,7 @@ class TeamSelectionScreen(QWidget):
         needle = text.strip().lower()
         for i in range(self._list.count()):
             item = self._list.item(i)
-            if item.data(Qt.ItemDataRole.UserRole) is None:  # separator
-                item.setHidden(bool(needle))
-            else:
-                item.setHidden(bool(needle) and needle not in item.text().lower())
+            item.setHidden(bool(needle) and needle not in item.text().lower())
         QTimer.singleShot(0, self._update_grid)
 
     def load(
@@ -196,7 +189,21 @@ class TeamSelectionScreen(QWidget):
         self._label_text = label_text
         self._error_label.hide()
         self._filter.clear()
+        self._custom_edit.clear()  # never sticky
         self._list.clearSelection()
+        self._fill_combo(self._break_combo, [str(n) for n in sorted(series.break_numbers)])
+        self._fill_combo(self._box_combo, list(series.box_codes))
+        # Sticky: start from the last value used; only one of the two is ever set.
+        if series.last_break_number is not None:
+            self._break_combo.setCurrentText(str(series.last_break_number))
+        elif series.last_box_code:
+            self._box_combo.setCurrentText(series.last_box_code)
+
+    @staticmethod
+    def _fill_combo(combo: QComboBox, items: list[str]) -> None:
+        combo.clear()
+        combo.addItems(items)
+        combo.setCurrentText("")
 
     def _on_team_selected(self, item: QListWidgetItem) -> None:
         if self._series is None or self._final_bgr is None:
@@ -204,7 +211,35 @@ class TeamSelectionScreen(QWidget):
         market = item.data(Qt.ItemDataRole.UserRole)
         if market is None:
             return
-        team = market["nfl"]
+        self._commit(str(market))
+
+    def _on_custom_spot(self) -> None:
+        label = self._custom_edit.text().strip()
+        if not 1 <= len(label) <= MAX_SPOT_LABEL:
+            self._show_error(f"Custom spot must be 1 to {MAX_SPOT_LABEL} characters.")
+            return
+        self._commit(label)
+
+    def _commit(self, team: str) -> None:
+        if self._series is None or self._final_bgr is None:
+            return
+        break_text = self._break_combo.currentText().strip()
+        box_code = self._box_combo.currentText().strip()
+        if bool(break_text) == bool(box_code):
+            self._show_error("Set either a break number or a box code (not both, not neither).")
+            return
+        break_number = int(break_text) if break_text else None
+        if break_number is not None and not 1 <= break_number <= 99:
+            self._show_error("Break number must be 1 to 99.")
+            return
+        if box_code and not _BOX_CODE_RE.match(box_code):
+            self._show_error("Box code must start with a letter, then letters/digits, max 10 characters (e.g. A12).")
+            return
+        try:
+            parse_price(self._price)
+        except ValueError:
+            self._show_error("Enter a valid price on the previous screen before choosing a spot.")
+            return
         index = self._series.next_photo_seq()
         series_dir = state.ensure_series_dir(self._series.series_id)
         img = self._final_bgr
@@ -224,8 +259,7 @@ class TeamSelectionScreen(QWidget):
             filename = f"c{index}.jpg"
             ok = cv2.imwrite(str(series_dir / filename), img, [cv2.IMWRITE_JPEG_QUALITY, config.JPEG_QUALITY])
         if not ok:
-            self._error_label.setText(f"Failed to save {series_dir / filename}")
-            self._error_label.show()
+            self._show_error(f"Failed to save {series_dir / filename}")
             return
         self._series.photos.append(
             Photo(
@@ -238,10 +272,22 @@ class TeamSelectionScreen(QWidget):
                 art_bounds=art_bounds,
                 label_bounds=label_bounds,
                 label_text=self._label_text,
+                break_number=break_number,
+                box_code=box_code,
             )
         )
+        self._series.last_break_number = break_number
+        self._series.last_box_code = box_code
+        if break_number is not None and break_number not in self._series.break_numbers:
+            self._series.break_numbers.append(break_number)
+        if box_code and box_code not in self._series.box_codes:
+            self._series.box_codes.append(box_code)
         state.save_series(self._series)
         self.navigate_to_scanning.emit(self._series)
+
+    def _show_error(self, msg: str) -> None:
+        self._error_label.setText(msg)
+        self._error_label.show()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

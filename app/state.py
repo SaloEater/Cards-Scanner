@@ -17,10 +17,12 @@ def _tmp_path(series_id: str) -> Path:
     return config.DATA_DIR / f"state-{series_id}.tmp"
 
 
-def create_series(name: str, series_id: str | None = None, total_cards: int = 0, default_price: str = "") -> Series:
+def create_series(name: str, planned_show_id: int = 0, **show_fields) -> Series:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    sid = series_id if series_id is not None else uuid4().hex[:8]
-    series = Series(series_id=sid, series_name=name, status="scanning", total_cards=total_cards, default_price=default_price)
+    series = Series(
+        series_id=uuid4().hex[:8], series_name=name, status="scanning",
+        planned_show_id=planned_show_id, **show_fields,
+    )
     save_series(series)
     return series
 

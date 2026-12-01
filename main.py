@@ -9,7 +9,7 @@ from app.camera import CameraWorker
 from app.detector import CardDetector
 from app.models import Series
 from app.screens.crop import CropScreen
-from app.screens.create_series import CreateSeriesScreen
+from app.screens.new_series import NewSeriesScreen
 from app.screens.launch import LaunchScreen
 from app.screens.review import ReviewScreen
 from app.screens.scanning import ScanningScreen
@@ -20,7 +20,7 @@ from app.screens.upload_progress import UploadProgressScreen
 from app.spreadsheet import get_provider
 
 LAUNCH_IDX = 0
-CREATE_IDX = 1
+PICKER_IDX = 1
 SCANNING_IDX = 2
 SHARPEN_IDX = 3
 REVIEW_IDX = 4
@@ -52,7 +52,7 @@ class MainWindow(QMainWindow):
         provider = get_provider()
 
         self._launch = LaunchScreen()
-        self._create = CreateSeriesScreen(provider=provider)
+        self._picker = NewSeriesScreen(provider=provider)
         self._scanning = ScanningScreen(camera_worker=self._camera, detector=detector)
         self._sharpen = SharpenTopScreen()
         self._crop = CropScreen()
@@ -62,7 +62,7 @@ class MainWindow(QMainWindow):
         self._upload_progress = UploadProgressScreen()
 
         self._stack.addWidget(self._launch)           # 0
-        self._stack.addWidget(self._create)           # 1
+        self._stack.addWidget(self._picker)           # 1
         self._stack.addWidget(self._scanning)         # 2
         self._stack.addWidget(self._sharpen)          # 3
         self._stack.addWidget(self._review)           # 4
@@ -76,11 +76,14 @@ class MainWindow(QMainWindow):
 
     def _wire_signals(self) -> None:
         self._launch.navigate_to_create.connect(
-            lambda: self._stack.setCurrentIndex(CREATE_IDX)
+            lambda: self._stack.setCurrentIndex(PICKER_IDX)
         )
         self._launch.navigate_to_thumbnail.connect(self._on_resume)
 
-        self._create.navigate_to_scanning.connect(self._on_series_created)
+        self._picker.navigate_to_scanning.connect(self._on_series_created)
+        self._picker.navigate_to_launch.connect(
+            lambda: self._stack.setCurrentIndex(LAUNCH_IDX)
+        )
 
         # Sharpen stage is bypassed: capture goes to the Crop screen, then review.
         # Swap this back to _on_to_sharpen to put the sharpen screen back in the flow.

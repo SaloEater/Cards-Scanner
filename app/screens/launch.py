@@ -51,7 +51,7 @@ class LaunchScreen(QWidget):
         self._resume_btn.clicked.connect(self._on_resume)
         btn_row.addWidget(self._resume_btn)
 
-        new_btn = QPushButton("Start New")
+        new_btn = QPushButton("New series")
         new_btn.clicked.connect(self.navigate_to_create)
         btn_row.addWidget(new_btn)
         layout.addLayout(btn_row)
@@ -67,13 +67,13 @@ class LaunchScreen(QWidget):
 
         if not all_series:
             self._list.hide()
-            self._status_label.setText("No series found.")
+            self._status_label.setText("No batches yet.")
             from PySide6.QtCore import QTimer
             QTimer.singleShot(0, self.navigate_to_create)
             return
 
         self._list.show()
-        self._status_label.setText("Select a series to view, or start a new one.")
+        self._status_label.setText("Select a batch to view, or start a new series.")
         for i, series in enumerate(all_series):
             count = len(series.photos)
             text = f"{series.series_name}  —  {count} card{'s' if count != 1 else ''}  [{series.status}]"

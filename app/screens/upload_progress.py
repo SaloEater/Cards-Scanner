@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (
 )
 
 from app import backend, config, state
-from app.models import Series
+from app.models import Series, parse_price
+from app.teams import MAX_SPOT_LABEL, canonical_spot
 
 
 class UploadWorker(QThread):
@@ -31,8 +32,16 @@ class UploadWorker(QThread):
             self.progress.emit(i, total)
             path = config.DATA_DIR / self._series.series_id / photo.filename
             try:
-                backend.upload_photo(
-                    self._series.series_id, path, photo.name, photo.team, photo.price, photo.rotation,
+                team = canonical_spot(photo.team)
+                if not 1 <= len(team) <= MAX_SPOT_LABEL:
+                    raise backend.BackendError(
+                        f"\"{photo.name or photo.filename}\": the spot label must be 1 to {MAX_SPOT_LABEL} characters. "
+                        "Remove the card and scan it again."
+                    )
+                backend.add_card(
+                    self._series.planned_show_id, path, photo.name, team,
+                    parse_price(photo.price), photo.rotation,
+                    break_number=photo.break_number, box_code=photo.box_code,
                     art_bounds=photo.art_bounds, label_bounds=photo.label_bounds,
                     label_text=photo.label_text,
                 )
@@ -42,11 +51,6 @@ class UploadWorker(QThread):
             photo.uploaded = True
             state.save_series(self._series)
             self.photo_done.emit(photo.index)
-        try:
-            backend.close_series(self._series.series_id)
-        except Exception as e:
-            self.upload_error.emit(str(e))
-            return
         self.all_done.emit()
 
 

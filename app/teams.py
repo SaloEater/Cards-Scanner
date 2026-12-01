@@ -34,6 +34,39 @@ SPORTS: list[str] = ["nfl"] + sorted({
 })
 
 
+# --- Canonical team names ----------------------------------------------------
+
+# Mirror of NFLTeams in mobwebapp/backend/service/break_spots.go. The backend
+# only accepts these (trimmed, case-insensitive) and stores this spelling.
+# Keep in sync with that file.
+CANONICAL_NFL_TEAMS: tuple[str, ...] = (
+    "Arizona Cardinals", "Atlanta Falcons", "Baltimore Ravens", "Buffalo Bills", "Carolina Panthers", "Chicago Bears",
+    "Cincinnati Bengals", "Cleveland Browns", "Dallas Cowboys", "Denver Broncos", "Detroit Lions", "Green Bay Packers",
+    "Houston Texans", "Indianapolis Colts", "Jacksonville Jaguars", "Kansas City Chiefs", "Las Vegas Raiders",
+    "Los Angeles Chargers", "Los Angeles Rams", "Miami Dolphins", "Minnesota Vikings", "New England Patriots",
+    "New Orleans Saints", "New York Giants", "New York Jets", "Philadelphia Eagles", "Pittsburgh Steelers",
+    "San Francisco 49ers", "Seattle Seahawks", "Tampa Bay Buccaneers", "Tennessee Titans", "Washington Commanders",
+)
+_CANON_BY_LOWER = {t.lower(): t for t in CANONICAL_NFL_TEAMS}
+
+
+MISCELLANEOUS = "Miscellaneous"
+MAX_SPOT_LABEL = 100
+
+
+def canonical_spot(label: str) -> str:
+    """Spot label to send: canonical team / Miscellaneous spelling, else the text as typed (trimmed)."""
+    t = label.strip()
+    if t.lower() == MISCELLANEOUS.lower():
+        return MISCELLANEOUS
+    return canonical_team(t) or t
+
+
+def canonical_team(name: str) -> str | None:
+    """Canonical spelling of a team name, or None if it is not a canonical team."""
+    return _CANON_BY_LOWER.get(" ".join(name.split()).lower())
+
+
 # --- Historical aliases -----------------------------------------------------
 
 _ALIASES_DEFAULT = Path(__file__).parent.parent / "team_aliases.json"
