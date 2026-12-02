@@ -42,6 +42,12 @@ JPEG_QUALITY: int = _int("JPEG_QUALITY", 95)
 
 RAW: bool = _bool("RAW", False)
 
+# Shows a "Delete old series" button on the launch screen that removes series
+# (state file + photos) untouched for OLD_SERIES_DAYS. Off by default: it
+# deletes files from the PC.
+ENABLE_OLD_SERIES_CLEANUP: bool = _bool("ENABLE_OLD_SERIES_CLEANUP", False)
+OLD_SERIES_DAYS: int = _int("OLD_SERIES_DAYS", 30)
+
 CAMERA_INDEX: int = _int("CAMERA_INDEX", 0)
 CAMERA_WIDTH: int = _int("CAMERA_WIDTH", 2560)
 CAMERA_HEIGHT: int = _int("CAMERA_HEIGHT", 1440)

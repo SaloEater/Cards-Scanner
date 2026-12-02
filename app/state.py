@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -51,6 +53,29 @@ def list_series() -> list[Series]:
             continue
     result.sort(key=lambda t: t[0], reverse=True)
     return [s for _, s in result]
+
+
+def series_age_days(series_id: str) -> float:
+    """Days since the series state was last written. Series carry no creation
+    date, so last activity is the only age we have."""
+    try:
+        return (time.time() - _state_path(series_id).stat().st_mtime) / 86400.0
+    except OSError:
+        return 0.0
+
+
+def list_old_series(days: int) -> list[Series]:
+    return [s for s in list_series() if series_age_days(s.series_id) >= days]
+
+
+def delete_series(series_id: str) -> None:
+    """Remove the series state file and its photo folder from this PC."""
+    shutil.rmtree(config.DATA_DIR / series_id, ignore_errors=True)
+    for p in (_state_path(series_id), _tmp_path(series_id)):
+        try:
+            p.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def ensure_series_dir(series_id: str) -> Path:
