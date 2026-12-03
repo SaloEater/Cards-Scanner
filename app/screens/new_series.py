@@ -47,6 +47,7 @@ class NewSeriesScreen(QWidget):
         self._provider = provider
         self._workers: set[QThread] = set()
         self._channels: list[dict] = []
+        self._templates: list[dict] = []
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -96,19 +97,40 @@ class NewSeriesScreen(QWidget):
         self._name_edit = QLineEdit()
         self._name_edit.setPlaceholderText("Series name")
         self._name_edit.returnPressed.connect(self._on_create)
+        self._name_edit.textChanged.connect(lambda _t: self._update_create_enabled())
         centered(self._name_edit)
+
+        tpl_row = QHBoxLayout()
+        tpl_row.addWidget(QLabel("Template:"))
+        self._template_combo = QComboBox()
+        self._template_combo.setPlaceholderText("Loading templates…")
+        self._template_combo.currentIndexChanged.connect(self._on_template_changed)
+        tpl_row.addWidget(self._template_combo, stretch=1)
+        self._tpl_reload_btn = QPushButton("Reload")
+        self._tpl_reload_btn.clicked.connect(self._load_templates)
+        tpl_row.addWidget(self._tpl_reload_btn)
+        tpl_w = QWidget()
+        tpl_w.setLayout(tpl_row)
+        centered(tpl_w)
+
+        # Template has a channel: shown as text. No channel: the picker below is shown instead.
+        self._channel_text = QLabel()
+        self._channel_text.hide()
+        centered(self._channel_text)
 
         ch_row = QHBoxLayout()
         ch_row.addWidget(QLabel("Channel:"))
         self._channel_combo = QComboBox()
         self._channel_combo.setPlaceholderText("Loading channels…")
+        self._channel_combo.currentIndexChanged.connect(lambda _i: self._update_create_enabled())
         ch_row.addWidget(self._channel_combo, stretch=1)
         self._reload_btn = QPushButton("Reload")
         self._reload_btn.clicked.connect(self._load_channels)
         ch_row.addWidget(self._reload_btn)
-        ch_w = QWidget()
-        ch_w.setLayout(ch_row)
-        centered(ch_w)
+        self._ch_w = QWidget()
+        self._ch_w.setLayout(ch_row)
+        self._ch_w.hide()
+        centered(self._ch_w)
 
         self._error_label = QLabel()
         self._error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -120,6 +142,7 @@ class NewSeriesScreen(QWidget):
         row = QHBoxLayout()
         self._create_btn = QPushButton("Create")
         self._create_btn.clicked.connect(self._on_create)
+        self._create_btn.setEnabled(False)
         row.addWidget(self._create_btn)
         back = QPushButton("Back")
         back.clicked.connect(self.navigate_to_launch)
@@ -131,6 +154,7 @@ class NewSeriesScreen(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._error_label.hide()
+        self._load_templates()
         self._load_channels()
 
     def _run(self, fn, *args, on_ok, on_err) -> None:
@@ -145,6 +169,61 @@ class NewSeriesScreen(QWidget):
         self._error_label.setStyleSheet("color: red;")
         self._error_label.setText(msg)
         self._error_label.show()
+
+    # ── Templates ────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _mode_text(t: dict) -> str:
+        if t.get("mode") == "per_break":
+            n = int(t.get("breaks") or 0)
+            return f"Per break, {n} break{'' if n == 1 else 's'}"
+        return "Pool"
+
+    def _load_templates(self) -> None:
+        self._tpl_reload_btn.setEnabled(False)
+        self._run(backend.list_templates, on_ok=self._on_templates, on_err=self._on_templates_failed)
+
+    def _on_templates(self, templates: list) -> None:
+        self._tpl_reload_btn.setEnabled(True)
+        self._templates = [t for t in templates if t.get("mode") in ("per_break", "series")]
+        self._template_combo.blockSignals(True)
+        self._template_combo.clear()
+        for t in self._templates:
+            label = f"{t.get('name', '')} - {t.get('channel') or 'no channel'} - {self._mode_text(t)}"
+            self._template_combo.addItem(label, int(t["id"]))
+        idx = -1
+        if config.SCANNER_TEMPLATE_ID.isdigit():
+            idx = self._template_combo.findData(int(config.SCANNER_TEMPLATE_ID))
+        self._template_combo.setCurrentIndex(idx)  # -1 = nothing chosen
+        self._template_combo.blockSignals(False)
+        if not self._templates:
+            self._show_error("The server has no templates.")
+        self._on_template_changed()
+
+    def _on_templates_failed(self, msg: str) -> None:
+        self._tpl_reload_btn.setEnabled(True)
+        self._template_combo.setPlaceholderText("Templates not loaded")
+        self._show_error(f"Could not load templates: {msg}")
+
+    def _current_template(self) -> dict | None:
+        i = self._template_combo.currentIndex()
+        return self._templates[i] if 0 <= i < len(self._templates) else None
+
+    def _on_template_changed(self, _i: int = 0) -> None:
+        t = self._current_template()
+        no_channel = t is not None and t.get("channel_id") is None
+        self._ch_w.setVisible(no_channel)
+        self._channel_text.setVisible(t is not None and not no_channel)
+        if t is not None and not no_channel:
+            self._channel_text.setText(f"Channel: {t.get('channel') or t.get('channel_id')}")
+        self._update_create_enabled()
+
+    def _update_create_enabled(self) -> None:
+        t = self._current_template()
+        ok = t is not None and bool(self._name_edit.text().strip())
+        if ok and t.get("channel_id") is None:
+            ok = self._channel_combo.currentData() is not None
+        self._create_btn.setEnabled(ok)
 
     # ── Channels ─────────────────────────────────────────────────────────────
 
@@ -163,6 +242,7 @@ class NewSeriesScreen(QWidget):
             return
         idx = self._channel_combo.findData(int(config.SCANNER_CHANNEL_ID)) if config.SCANNER_CHANNEL_ID.isdigit() else -1
         self._channel_combo.setCurrentIndex(max(idx, 0))
+        self._update_create_enabled()
 
     def _on_channels_failed(self, msg: str) -> None:
         self._reload_btn.setEnabled(True)
@@ -252,31 +332,40 @@ class NewSeriesScreen(QWidget):
         if len(name.strip()) > 300:
             self._show_error("Series name is too long.")
             return
-        ch_id = self._channel_combo.currentData()
-        if ch_id is None:
-            self._show_error("Pick a channel (Reload if the list is empty).")
+        t = self._current_template()
+        if t is None:
+            self._show_error("Pick a template (Reload if the list is empty).")
             return
+        ch_id = None
+        if t.get("channel_id") is None:
+            ch_id = self._channel_combo.currentData()
+            if ch_id is None:
+                self._show_error("Pick a channel (Reload if the list is empty).")
+                return
+            ch_id = int(ch_id)
         self._error_label.hide()
         self._create_btn.setEnabled(False)
         self._create_btn.setText("Creating…")
-        self._run(backend.create_planned_show, int(ch_id), name.strip(),
-                  on_ok=lambda show, name=name, ch_id=ch_id: self._on_created(show, name, int(ch_id)),
+        self._run(backend.create_planned_show, int(t["id"]), name.strip(), ch_id,
+                  on_ok=lambda show, name=name, t=t, ch_id=ch_id: self._on_created(show, name, t, ch_id),
                   on_err=self._on_create_failed)
 
     def _on_create_failed(self, msg: str) -> None:
-        self._create_btn.setEnabled(True)
         self._create_btn.setText("Create")
+        self._update_create_enabled()
         self._show_error(msg)
 
-    def _on_created(self, show: dict, name: str, channel_id: int) -> None:
-        self._create_btn.setEnabled(True)
+    def _on_created(self, show: dict, name: str, t: dict, channel_id: int | None) -> None:
         self._create_btn.setText("Create")
+        self._update_create_enabled()
         try:
             show_id = int(show["id"])
         except (KeyError, TypeError, ValueError):
             self._show_error("Unexpected response from the server (no show id).")
             return
-        self._remember("SCANNER_CHANNEL_ID", str(channel_id))
+        self._remember("SCANNER_TEMPLATE_ID", str(int(t["id"])))
+        if channel_id is not None:
+            self._remember("SCANNER_CHANNEL_ID", str(channel_id))
         if self._provider is not None:
             sheet, col = self._sheet_combo.currentText(), self._col_combo.currentText()
             if sheet and col:  # review matches rows with these
@@ -286,7 +375,11 @@ class NewSeriesScreen(QWidget):
             name,
             planned_show_id=show_id,
             show_title=str(show.get("title") or name.strip()),
-            show_channel=self._channel_combo.currentText(),
+            show_channel=str(t.get("channel") or "") if channel_id is None else self._channel_combo.currentText(),
+            template_id=int(t["id"]),
+            template_name=str(t.get("name") or ""),
+            mode=str(t["mode"]),
+            breaks=int(t.get("breaks") or 0) if t["mode"] == "per_break" else 0,
         )
         self._name_edit.clear()
         self.navigate_to_scanning.emit(series)

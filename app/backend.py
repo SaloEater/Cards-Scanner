@@ -49,10 +49,19 @@ def list_channels() -> list[dict]:
         return _unwrap(c.get("/api/v1/scan/channels")) or []
 
 
-def create_planned_show(channel_id: int, title: str) -> dict:
-    """Returns {id, title}."""
+def list_templates() -> list[dict]:
+    """[{id, name, channel_id|None, channel|None, mode: "per_break"|"series", breaks}]"""
+    with _client(15) as c:
+        return _unwrap(c.get("/api/v1/scan/templates")) or []
+
+
+def create_planned_show(template_id: int, title: str, channel_id: int | None = None) -> dict:
+    """Returns {id, title}. channel_id is sent only when the template has no channel."""
+    body: dict = {"template_id": template_id, "title": title}
+    if channel_id is not None:
+        body["channel_id"] = channel_id
     with _client(30) as c:
-        r = c.post("/api/v1/scan/planned_show/add", json={"channel_id": channel_id, "title": title})
+        r = c.post("/api/v1/scan/planned_show/add", json=body)
         return _unwrap(r) or {}
 
 

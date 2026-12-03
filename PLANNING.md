@@ -1,5 +1,12 @@
 # Card Scanner — Application Planning
 
+> **Update (series-to-build phase 2, 2026-12-02):** New Series now picks a **template** (`GET /api/v1/scan/templates`,
+> `[{id,name,channel_id,channel,mode,breaks}]`, last choice kept as `SCANNER_TEMPLATE_ID`); the channel picker shows only
+> for a template with no channel (otherwise its channel is plain text). Create sends `{template_id, title}` plus
+> `channel_id` only when the template has none. The batch stores `template_id/template_name/mode/breaks`. Spot screen:
+> `mode == "series"` (pool) hides the Break number and never sends `break_number`; `per_break` requires it, 1..breaks;
+> old batches (no mode) keep the optional field. Upload re-checks every card first and stops before sending anything.
+>
 > **Update (series-to-build plan, revised 2026-12-01):** the scanner no longer creates/closes holder series or calls
 > `/api/photo/upload`. Screen 2 is the **New Series** screen (`new_series.py`): load series names from the spreadsheet
 > (sheet, series column, click a name; skipped with a note when no provider is configured, the name can be typed),

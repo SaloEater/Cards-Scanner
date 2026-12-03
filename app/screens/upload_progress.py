@@ -28,6 +28,11 @@ class UploadWorker(QThread):
     def run(self) -> None:
         photos_to_send = [p for p in self._series.photos if not p.uploaded]
         total = len(photos_to_send)
+        for photo in photos_to_send:  # stop before sending anything
+            msg = self._series.destination_error(photo.break_number, photo.box_code)
+            if msg:
+                self.upload_error.emit(f"\"{photo.name or photo.filename}\": {msg} Remove the card and scan it again.")
+                return
         for i, photo in enumerate(photos_to_send):
             self.progress.emit(i, total)
             path = config.DATA_DIR / self._series.series_id / photo.filename
@@ -41,7 +46,8 @@ class UploadWorker(QThread):
                 backend.add_card(
                     self._series.planned_show_id, path, photo.name, team,
                     parse_price(photo.price), photo.rotation,
-                    break_number=photo.break_number, box_code=photo.box_code,
+                    break_number=None if self._series.mode == "series" else photo.break_number,
+                    box_code=photo.box_code,
                     art_bounds=photo.art_bounds, label_bounds=photo.label_bounds,
                     label_text=photo.label_text,
                 )

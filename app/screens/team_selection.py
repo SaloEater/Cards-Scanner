@@ -89,7 +89,8 @@ class TeamSelectionScreen(QWidget):
         layout.addWidget(cancel_btn)
 
         dest_row = QHBoxLayout()
-        dest_row.addWidget(QLabel("Break number (empty = the show's pool):"))
+        self._break_label = QLabel("Break number:")
+        dest_row.addWidget(self._break_label)
         self._break_combo = QComboBox()
         self._break_combo.setEditable(True)
         self._break_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
@@ -191,10 +192,26 @@ class TeamSelectionScreen(QWidget):
         self._filter.clear()
         self._custom_edit.clear()  # never sticky
         self._list.clearSelection()
-        self._fill_combo(self._break_combo, [str(n) for n in sorted(series.break_numbers)])
+        pool = series.mode == "series"
+        per_break = series.mode == "per_break"
+        self._break_label.setVisible(not pool)
+        self._break_combo.setVisible(not pool)
+        if per_break:
+            self._break_label.setText(f"Break number (1 to {series.breaks}):")
+            self._break_combo.lineEdit().setValidator(QIntValidator(1, max(series.breaks, 1), self))
+            self._break_combo.lineEdit().setPlaceholderText(f"1-{series.breaks}")
+            suggestions = [str(n) for n in range(1, series.breaks + 1)]
+        else:
+            self._break_label.setText("Break number (empty = the show's pool):")
+            self._break_combo.lineEdit().setValidator(QIntValidator(1, 99, self))
+            self._break_combo.lineEdit().setPlaceholderText("pool")
+            suggestions = [str(n) for n in sorted(series.break_numbers)]
+        self._fill_combo(self._break_combo, suggestions)
         self._fill_combo(self._box_combo, list(series.box_codes))
         # Sticky: start from the last value used; only one of the two is ever set.
-        if series.last_break_number is not None:
+        if pool:
+            pass
+        elif series.last_break_number is not None and not series.destination_error(series.last_break_number):
             self._break_combo.setCurrentText(str(series.last_break_number))
         elif series.last_box_code:
             self._box_combo.setCurrentText(series.last_box_code)
@@ -223,11 +240,16 @@ class TeamSelectionScreen(QWidget):
     def _commit(self, team: str) -> None:
         if self._series is None or self._final_bgr is None:
             return
-        break_text = self._break_combo.currentText().strip()
+        pool = self._series.mode == "series"
+        break_text = "" if pool else self._break_combo.currentText().strip()
         box_code = ""
         break_number = int(break_text) if break_text else None
         if break_number is not None and not 1 <= break_number <= 99:
             self._show_error("Break number must be 1 to 99.")
+            return
+        msg = self._series.destination_error(break_number)
+        if msg:
+            self._show_error(msg)
             return
         if box_code and not _BOX_CODE_RE.match(box_code):
             self._show_error("Box code must start with a letter, then letters/digits, max 10 characters (e.g. A12).")

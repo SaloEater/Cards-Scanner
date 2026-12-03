@@ -42,12 +42,28 @@ class Series:
     show_title: str = ""
     show_planned_for: str = ""
     show_channel: str = ""
+    # Template the planned show was made from. mode "" = batch from before templates (break number optional).
+    template_id: int = 0
+    template_name: str = ""
+    mode: str = ""  # "per_break" | "series" | ""
+    breaks: int = 0
     # Sticky per-card fields: the last value entered is offered for the next card.
     last_break_number: int | None = None
     last_box_code: str = ""
     # Suggestions from the planned show, plus values typed during this batch.
     break_numbers: list[int] = field(default_factory=list)
     box_codes: list[str] = field(default_factory=list)
+
+    def destination_error(self, break_number: int | None, box_code: str = "") -> str:
+        """Operator-facing problem with a card's break number for this batch's mode, or ""."""
+        if self.mode == "series":
+            return "This show is a pool; cards take no break number." if break_number is not None else ""
+        if self.mode == "per_break":
+            if break_number is None:
+                return f"Break number is required (1 to {self.breaks})."
+            if not 1 <= break_number <= self.breaks:
+                return f"Break number must be 1 to {self.breaks}."
+        return ""
 
     def next_photo_seq(self) -> int:
         """Reserve the next file number for this series.
@@ -86,6 +102,10 @@ class Series:
             show_title=d.get("show_title", ""),
             show_planned_for=d.get("show_planned_for", ""),
             show_channel=d.get("show_channel", ""),
+            template_id=int(d.get("template_id") or 0),
+            template_name=d.get("template_name", ""),
+            mode=d.get("mode", ""),
+            breaks=int(d.get("breaks") or 0),
             last_break_number=d.get("last_break_number"),
             last_box_code=d.get("last_box_code", ""),
             break_numbers=list(d.get("break_numbers", [])),

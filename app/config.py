@@ -35,6 +35,7 @@ DATA_DIR: Path = Path(_str("DATA_DIR", str(Path.home() / ".card-scanner")))
 MOBWEBAPP_URL: str = _str("MOBWEBAPP_URL", "")
 SCANNER_API_KEY: str = _str("SCANNER_API_KEY", "")
 SCANNER_CHANNEL_ID: str = _str("SCANNER_CHANNEL_ID", "")
+SCANNER_TEMPLATE_ID: str = _str("SCANNER_TEMPLATE_ID", "")
 
 CARD_OUTPUT_W: int = _int("CARD_OUTPUT_W", 750)
 CARD_OUTPUT_H: int = _int("CARD_OUTPUT_H", 1050)
