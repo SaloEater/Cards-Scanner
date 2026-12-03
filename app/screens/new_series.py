@@ -47,7 +47,8 @@ class NewSeriesScreen(QWidget):
         self._provider = provider
         self._workers: set[QThread] = set()
         self._channels: list[dict] = []
-        self._templates: list[dict] = []
+        self._all_templates: list[dict] = []  # every usable template from the server
+        self._templates: list[dict] = []      # those of the chosen channel, in combo order
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -100,10 +101,24 @@ class NewSeriesScreen(QWidget):
         self._name_edit.textChanged.connect(lambda _t: self._update_create_enabled())
         centered(self._name_edit)
 
+        # The channel comes first: the template list below shows only that channel's templates.
+        ch_row = QHBoxLayout()
+        ch_row.addWidget(QLabel("Channel:"))
+        self._channel_combo = QComboBox()
+        self._channel_combo.setPlaceholderText("Loading channels…")
+        self._channel_combo.currentIndexChanged.connect(lambda _i: self._refill_templates())
+        ch_row.addWidget(self._channel_combo, stretch=1)
+        self._reload_btn = QPushButton("Reload")
+        self._reload_btn.clicked.connect(self._load_channels)
+        ch_row.addWidget(self._reload_btn)
+        self._ch_w = QWidget()
+        self._ch_w.setLayout(ch_row)
+        centered(self._ch_w)
+
         tpl_row = QHBoxLayout()
         tpl_row.addWidget(QLabel("Template:"))
         self._template_combo = QComboBox()
-        self._template_combo.setPlaceholderText("Loading templates…")
+        self._template_combo.setPlaceholderText("Pick a channel first")
         self._template_combo.currentIndexChanged.connect(self._on_template_changed)
         tpl_row.addWidget(self._template_combo, stretch=1)
         self._tpl_reload_btn = QPushButton("Reload")
@@ -112,25 +127,6 @@ class NewSeriesScreen(QWidget):
         tpl_w = QWidget()
         tpl_w.setLayout(tpl_row)
         centered(tpl_w)
-
-        # Template has a channel: shown as text. No channel: the picker below is shown instead.
-        self._channel_text = QLabel()
-        self._channel_text.hide()
-        centered(self._channel_text)
-
-        ch_row = QHBoxLayout()
-        ch_row.addWidget(QLabel("Channel:"))
-        self._channel_combo = QComboBox()
-        self._channel_combo.setPlaceholderText("Loading channels…")
-        self._channel_combo.currentIndexChanged.connect(lambda _i: self._update_create_enabled())
-        ch_row.addWidget(self._channel_combo, stretch=1)
-        self._reload_btn = QPushButton("Reload")
-        self._reload_btn.clicked.connect(self._load_channels)
-        ch_row.addWidget(self._reload_btn)
-        self._ch_w = QWidget()
-        self._ch_w.setLayout(ch_row)
-        self._ch_w.hide()
-        centered(self._ch_w)
 
         self._error_label = QLabel()
         self._error_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -185,19 +181,33 @@ class NewSeriesScreen(QWidget):
 
     def _on_templates(self, templates: list) -> None:
         self._tpl_reload_btn.setEnabled(True)
-        self._templates = [t for t in templates if t.get("mode") in ("per_break", "series")]
+        self._all_templates = [t for t in templates if t.get("mode") in ("per_break", "series")]
+        if not self._all_templates:
+            self._show_error("The server has no templates.")
+        self._refill_templates()
+
+    def _refill_templates(self) -> None:
+        """Show only the templates that belong to the chosen channel."""
+        ch_id = self._channel_combo.currentData()
+        keep = self._template_combo.currentData()  # stay on the same template when it is still listed
+        self._templates = [] if ch_id is None else [t for t in self._all_templates if t.get("channel_id") == ch_id]
         self._template_combo.blockSignals(True)
         self._template_combo.clear()
         for t in self._templates:
-            label = f"{t.get('name', '')} - {t.get('channel') or 'no channel'} - {self._mode_text(t)}"
-            self._template_combo.addItem(label, int(t["id"]))
-        idx = -1
-        if config.SCANNER_TEMPLATE_ID.isdigit():
+            self._template_combo.addItem(f"{t.get('name', '')} - {self._mode_text(t)}", int(t["id"]))
+        idx = self._template_combo.findData(keep) if keep is not None else -1
+        if idx < 0 and config.SCANNER_TEMPLATE_ID.isdigit():
             idx = self._template_combo.findData(int(config.SCANNER_TEMPLATE_ID))
+        if idx < 0 and len(self._templates) == 1:
+            idx = 0
         self._template_combo.setCurrentIndex(idx)  # -1 = nothing chosen
+        if ch_id is None:
+            self._template_combo.setPlaceholderText("Pick a channel first")
+        elif not self._templates:
+            self._template_combo.setPlaceholderText("No templates for this channel")
+        else:
+            self._template_combo.setPlaceholderText("Pick a template")
         self._template_combo.blockSignals(False)
-        if not self._templates:
-            self._show_error("The server has no templates.")
         self._on_template_changed()
 
     def _on_templates_failed(self, msg: str) -> None:
@@ -210,19 +220,11 @@ class NewSeriesScreen(QWidget):
         return self._templates[i] if 0 <= i < len(self._templates) else None
 
     def _on_template_changed(self, _i: int = 0) -> None:
-        t = self._current_template()
-        no_channel = t is not None and t.get("channel_id") is None
-        self._ch_w.setVisible(no_channel)
-        self._channel_text.setVisible(t is not None and not no_channel)
-        if t is not None and not no_channel:
-            self._channel_text.setText(f"Channel: {t.get('channel') or t.get('channel_id')}")
         self._update_create_enabled()
 
     def _update_create_enabled(self) -> None:
         t = self._current_template()
-        ok = t is not None and bool(self._name_edit.text().strip())
-        if ok and t.get("channel_id") is None:
-            ok = self._channel_combo.currentData() is not None
+        ok = t is not None and bool(self._name_edit.text().strip()) and self._channel_combo.currentData() is not None
         self._create_btn.setEnabled(ok)
 
     # ── Channels ─────────────────────────────────────────────────────────────
@@ -237,12 +239,14 @@ class NewSeriesScreen(QWidget):
         self._channel_combo.clear()
         for ch in channels:
             self._channel_combo.addItem(str(ch.get("name") or ch.get("key") or ch["id"]), int(ch["id"]))
+        self._channel_combo.blockSignals(True)
+        idx = self._channel_combo.findData(int(config.SCANNER_CHANNEL_ID)) if config.SCANNER_CHANNEL_ID.isdigit() else -1
+        self._channel_combo.setCurrentIndex(idx)  # -1 = nothing chosen: the operator picks the channel first
+        self._channel_combo.setPlaceholderText("Pick a channel")
+        self._channel_combo.blockSignals(False)
         if not channels:
             self._show_error("The server has no channels.")
-            return
-        idx = self._channel_combo.findData(int(config.SCANNER_CHANNEL_ID)) if config.SCANNER_CHANNEL_ID.isdigit() else -1
-        self._channel_combo.setCurrentIndex(max(idx, 0))
-        self._update_create_enabled()
+        self._refill_templates()
 
     def _on_channels_failed(self, msg: str) -> None:
         self._reload_btn.setEnabled(True)
@@ -332,17 +336,15 @@ class NewSeriesScreen(QWidget):
         if len(name.strip()) > 300:
             self._show_error("Series name is too long.")
             return
+        ch_id = self._channel_combo.currentData()
+        if ch_id is None:
+            self._show_error("Pick a channel (Reload if the list is empty).")
+            return
+        ch_id = int(ch_id)
         t = self._current_template()
         if t is None:
-            self._show_error("Pick a template (Reload if the list is empty).")
+            self._show_error("Pick a template of that channel (Reload if the list is empty).")
             return
-        ch_id = None
-        if t.get("channel_id") is None:
-            ch_id = self._channel_combo.currentData()
-            if ch_id is None:
-                self._show_error("Pick a channel (Reload if the list is empty).")
-                return
-            ch_id = int(ch_id)
         self._error_label.hide()
         self._create_btn.setEnabled(False)
         self._create_btn.setText("Creating…")
@@ -375,7 +377,7 @@ class NewSeriesScreen(QWidget):
             name,
             planned_show_id=show_id,
             show_title=str(show.get("title") or name.strip()),
-            show_channel=str(t.get("channel") or "") if channel_id is None else self._channel_combo.currentText(),
+            show_channel=self._channel_combo.currentText() or str(t.get("channel") or ""),
             template_id=int(t["id"]),
             template_name=str(t.get("name") or ""),
             mode=str(t["mode"]),
